@@ -5201,7 +5201,7 @@ int main(int argc, char** argv) {
         o.prefill_chunk = o.prefill_own_keep_chunk ? o.prefill_chunk : 2048;
     }
     if (!have_tokens && o.serve) {   // plan v0.3 P8: requests bring their own tokens
-        o.tokens = {248045};
+        o.tokens = {o.turn_token};   // vocab-realloc: was the literal 248045, an id a filtered vocabulary does not have
         o.max_new = 1;
         have_tokens = true;
         o.stop_eos = true;
@@ -6700,6 +6700,23 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "strata generate: PLE head %d reaches row %llu but the table has %llu rows (the model file's hash constants do not fit its PLE table)\n",
                              h, (unsigned long long) (ple_consts_run.offset[h] + ple_consts_run.vocab[h]), (unsigned long long) ple_table.rows());
                 return 1;
+            }
+        }
+        {   // vocab-realloc: a pack made from a vocabulary-filtered GGUF carries new_to_old.i32 (int32, one entry per engine id)
+            const std::filesystem::path mp = std::filesystem::path(o.pack) / "new_to_old.i32";
+            std::error_code mec;
+            if (std::filesystem::exists(mp, mec)) {
+                const uintmax_t nb = std::filesystem::file_size(mp, mec);
+                std::vector<int32_t> m((size_t) (nb / 4));
+                std::ifstream mf(mp, std::ios::binary);
+                mf.read(reinterpret_cast<char*>(m.data()), (std::streamsize) (m.size() * 4));
+                if (!mf || m.empty() || nb % 4 != 0) {
+                    std::fprintf(stderr, "strata generate: %s is not a valid id map\n", mp.string().c_str());
+                    return 1;
+                }
+                strata::kernels::ple_set_id_map(m.data(), m.size());
+                std::fprintf(stderr, "strata generate: PLE id map %s: %zu ids -> original ids (filtered vocabulary)\n",
+                             mp.string().c_str(), m.size());
             }
         }
         if (o.ple_delay_us > 0) ple_table.set_injected_delay_us(o.ple_delay_us);

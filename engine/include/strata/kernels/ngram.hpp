@@ -127,6 +127,14 @@ uint64_t ngram_mixed(const int64_t* ctx, const uint64_t* mult, int n);
 /// heads (0..7) and the trigram heads (8..15) agree about the recent history.
 void ngram_rows(const int32_t* tokens, const int32_t* prev, int n_tokens, const PleConsts& c, uint32_t* out);
 
+/// vocab-realloc: map from the engine's token ids to the ids the PLE table was built with.  A model whose vocabulary
+/// was filtered and renumbered (tools/vocab_filter_gguf.py) keeps the table as it is - it is hashed over the ORIGINAL
+/// token ids - so `ngram_rows` looks every id up here first.  `map[new] = old`; an id outside the map (including the
+/// negative `TOKEN_NULL`, and the original-space constants `PLE_EOS_TOKEN_ID` / the image pad) passes through unchanged.
+/// Without a call (the default) the map is empty and nothing changes.  Set once, before the first `ngram_rows`.
+void ple_set_id_map(const int32_t* new_to_old, size_t n);
+size_t ple_id_map_size();
+
 /// The IQ4_NL codebook: `{-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113}`,
 /// which is `kvalues_iq4nl` from `ggml-common.h` L1121 and also the manifest's `codebooks.IQ4NL`.
 ///

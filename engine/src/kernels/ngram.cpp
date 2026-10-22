@@ -46,6 +46,17 @@ bool g_ple_prefetch = true;
 }  // namespace
 
 void ple_prefetch_enable(bool on) { g_ple_prefetch = on; }
+
+namespace {
+/// new id -> original id (vocab-realloc); empty = identity.  Written once before the first hash, read-only after.
+std::vector<int32_t> g_id_map;
+inline int32_t to_orig_id(int32_t t) {
+    return (t >= 0 && (size_t) t < g_id_map.size()) ? g_id_map[(size_t) t] : t;
+}
+}  // namespace
+
+void ple_set_id_map(const int32_t* new_to_old, size_t n) { g_id_map.assign(new_to_old, new_to_old + n); }
+size_t ple_id_map_size() { return g_id_map.size(); }
 bool ple_prefetch_enabled() { return g_ple_prefetch; }
 
 PleConsts ple_artifact_consts() {
@@ -106,13 +117,13 @@ void ngram_rows(const int32_t* tokens, const int32_t* prev, int n_tokens, const 
     const int n_prev = NGRAM_SIZE - 1;
     for (int i = 0; i < n_tokens; ++i) {
         int64_t ctx[NGRAM_SIZE];
-        ctx[0] = tokens[i];
+        ctx[0] = to_orig_id(tokens[i]);
         bool cut = false;
         for (int s = 1; s < NGRAM_SIZE; ++s) {
             // `prev` is OLDEST FIRST, so predecessor `s` positions back is entry (n_prev - s): s=1 reads the
             // NEWEST.  Reading index (s-1) instead walks the window backwards, which still produces indices
             // in range and so cannot be caught by a range check - only by an oracle.
-            const int32_t t = cut ? TOKEN_NULL : prev[i * n_prev + (n_prev - s)];
+            const int32_t t = cut ? TOKEN_NULL : to_orig_id(prev[i * n_prev + (n_prev - s)]);
             // The cut is evaluated BEFORE the value is stored, so the position whose predecessor was EOS is
             // itself EOS.  Storing first and then cutting would leave position s holding the real token while
             // position s+1 became EOS - one token of history too much.

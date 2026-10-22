@@ -4006,6 +4006,16 @@ def nodraft_retry_args(cfg: dict, exe: str | None, extra: list[str] | None = Non
     return alt if alt != first + list(extra or []) else None
 
 
+def apply_special_ids(args: list[str]) -> None:
+    """vocab-realloc: a vocabulary-filtered model renumbers its special tokens.  The engine takes them from --eos-ids and
+    --turn-token; the server's own copies (EOS_IDS, StrataEngine.TURN_ID) follow the same arguments, so the two agree."""
+    global EOS_IDS
+    if "--eos-ids" in args and args.index("--eos-ids") + 1 < len(args):
+        EOS_IDS = {int(x) for x in args[args.index("--eos-ids") + 1].split(",") if x.strip()}
+    if "--turn-token" in args and args.index("--turn-token") + 1 < len(args):
+        StrataEngine.TURN_ID = int(args[args.index("--turn-token") + 1])
+
+
 def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> list[str]:
     """The engine's arguments: the config's, and with several GPUs the layer split across them ("layer_split" in the
     config: "auto" by default, or the first layer of each later GPU's share, e.g. "18" or "16,32"; see
@@ -10195,6 +10205,7 @@ def _main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> i
         elif split:
             engine = start_split(cfg, split, exe, extra_args, lazy, offline=a.offline)
         else:
+            apply_special_ids(engine_args(cfg, exe, announce=False))
             engine = start_engine_or_fallback(cfg, exe, effort_end, env, lazy, tok, offline=a.offline, batch_telemetry=a.batch_telemetry)
         engine.silence_s = silence                      # an attribute of its own: restart() keeps it
         warn_tight_ram(engine.info.get("arena_mib"))
