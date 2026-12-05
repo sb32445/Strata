@@ -17109,7 +17109,15 @@ int main(int argc, char** argv) {
         // or more strata-vision records (int32 'SVE1', n, nx, ny, n_embd, then n x n_embd floats) in prompt order;
         // each image's rows go to its run of <|image_pad|> tokens, whose M-RoPE positions are mtmd's: t = p,
         // h = p + y, w = p + x, and the text after the image continues at p + max(nx, ny).
-        constexpr int64_t kImagePad = 248056;   // qwen4exp.ple.image_token_id: the PLE hash reads it for image cells
+        // qwen4exp.ple.image_token_id: the PLE hash reads it for image cells.  A vocabulary-filtered pack renumbers the
+        // tokens: the engine id of <|image_pad|> is then the entry of new_to_old.i32 that holds the original 248056.
+        int64_t kImagePad = 248056;
+        {
+            std::ifstream mf(std::filesystem::path(o.pack) / "new_to_old.i32", std::ios::binary);
+            int32_t old_id = 0;
+            for (int64_t id = 0; mf.read(reinterpret_cast<char*>(&old_id), 4); ++id)
+                if (old_id == 248056) { kImagePad = id; break; }
+        }
         bool mrope_identity = true;
         std::vector<float> img_rows;
         std::vector<const float*> row_ptr;
